@@ -1,0 +1,40 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  app:
+    name: Application (Azurite emulator)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: 'requirements*.txt' }
+      - run: pip install -r requirements-dev.txt
+      - run: docker compose up -d azurite && sleep 5
+      - run: pytest -v
+      - name: Whole stack, one file from upload to result
+        run: |
+          docker compose up -d --build --wait api worker
+          printf 'category,amount\nmeals,10.10\ntravel,5\n' > expenses.csv
+          url=$(curl -sf -F file=@expenses.csv localhost:8000/files | jq -r .result)
+          for i in $(seq 20); do
+            curl -sf "localhost:8000$url" > result.json && break
+            sleep 2
+          done
+          cat result.json
+          test "$(jq -r .totals.meals result.json)" = 10.10
+      - if: failure()
+        run: docker compose logs --tail 60
+  terraform:
+    name: Terraform (mocked Azure)
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: terraform } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive -diff
+      - run: terraform init -backend=false -input=false
+      - run: terraform validate
+      - run: terraform test

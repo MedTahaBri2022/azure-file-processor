@@ -1,0 +1,6 @@
+azure-identity>=1.19,<2
+azure-storage-blob>=12.24,<13
+azure-storage-queue>=12.12,<13
+fastapi>=0.115,<1
+uvicorn>=0.32,<1
+python-multipart>=0.0.18
